@@ -63,7 +63,8 @@ if [ -d "$REPO_DIR/.git" ]; then
     git reset --hard "origin/$REPO_BRANCH"
 else
     echo "[entrypoint] Klonuję $REPO_URL (branch: $REPO_BRANCH) do $REPO_DIR..."
-    rm -rf "$REPO_DIR"
+    mkdir -p "$REPO_DIR"
+    find "$REPO_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     git clone --branch "$REPO_BRANCH" "$REPO_URL" "$REPO_DIR"
     cd "$REPO_DIR"
 fi
