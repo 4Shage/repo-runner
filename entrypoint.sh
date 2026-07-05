@@ -17,18 +17,33 @@ setup_ssh() {
         # klucz podany jako zamontowany plik/sekret
         cp "$DEPLOY_KEY_FILE" "$KEY_PATH"
     elif [ -n "${DEPLOY_KEY:-}" ]; then
-        # klucz podany jako zmienna środowiskowa, base64 albo czysty tekst
-        if echo "$DEPLOY_KEY" | base64 -d > "$KEY_PATH" 2>/dev/null && [ -s "$KEY_PATH" ]; then
-            :
-        else
+        if printf '%s' "$DEPLOY_KEY" | grep -q "PRIVATE KEY"; then
+            # zmienna zawiera już czysty tekst klucza (nie base64)
             printf '%s\n' "$DEPLOY_KEY" > "$KEY_PATH"
+        else
+            # zakładamy, że to base64
+            if ! printf '%s' "$DEPLOY_KEY" | base64 -d > "$KEY_PATH" 2>/dev/null; then
+                echo "[entrypoint] BŁĄD: DEPLOY_KEY nie jest ani poprawnym base64, ani tekstem klucza" >&2
+                exit 1
+            fi
         fi
     else
         echo "[entrypoint] Brak DEPLOY_KEY / pliku z kluczem - zakładam repo publiczne"
         return
     fi
 
+    # normalizacja: usuń ewentualne CR (Windows/PowerShell) i dopisz brakującą nową linię na końcu
+    sed -i 's/\r$//' "$KEY_PATH"
+    [ -n "$(tail -c1 "$KEY_PATH" 2>/dev/null)" ] && echo >> "$KEY_PATH"
+
     chmod 600 "$KEY_PATH"
+
+    if ! ssh-keygen -y -f "$KEY_PATH" > /dev/null 2>&1; then
+        echo "[entrypoint] BŁĄD: klucz w $KEY_PATH jest nieprawidłowy (uszkodzony format albo zła wartość DEPLOY_KEY)" >&2
+        echo "[entrypoint] Sprawdź, czy DEPLOY_KEY to poprawny base64 z 'base64 -w0 deploy_key' (bez łamania linii / CRLF)" >&2
+        exit 1
+    fi
+
     ssh-keyscan -H github.com >> "$SSH_DIR/known_hosts" 2>/dev/null
 
     export GIT_SSH_COMMAND="ssh -i $KEY_PATH -o IdentitiesOnly=yes -o UserKnownHostsFile=$SSH_DIR/known_hosts"
@@ -63,6 +78,8 @@ if [ -d "$REPO_DIR/.git" ]; then
     git reset --hard "origin/$REPO_BRANCH"
 else
     echo "[entrypoint] Klonuję $REPO_URL (branch: $REPO_BRANCH) do $REPO_DIR..."
+    # REPO_DIR to zamontowany wolumen - nie da się usunąć samego katalogu,
+    # więc czyścimy tylko jego zawartość (wraz z plikami ukrytymi)
     mkdir -p "$REPO_DIR"
     find "$REPO_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     git clone --branch "$REPO_BRANCH" "$REPO_URL" "$REPO_DIR"
