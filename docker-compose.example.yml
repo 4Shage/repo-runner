@@ -1,0 +1,19 @@
+services:
+  runner:
+    image: ghcr.io/TWOJ_USER/TWOJ_REPO_Z_OBRAZEM:latest
+    container_name: repo-runner
+    restart: unless-stopped
+    stop_grace_period: 30s   # daj czas na wykonanie stop.sh
+    environment:
+      REPO_URL: git@github.com:TWOJ_USER/prywatne-repo.git
+      REPO_BRANCH: main
+      DEPLOY_KEY: ${DEPLOY_KEY_BASE64}
+    volumes:
+      - repo_data:/app/repo
+    # jeśli wolisz przekazać klucz jako plik zamiast zmiennej env:
+    # volumes:
+    #   - repo_data:/app/repo
+    #   - ./deploy_key:/run/secrets/deploy_key:ro
+
+volumes:
+  repo_data:
