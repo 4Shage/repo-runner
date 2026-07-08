@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SERVER_PATH="${SERVER_PATH:-/data/mcserver}"
+SERVER_PATH="${SERVER_PATH:-/app/repo}"
 SESSION_NAME="${SESSION_NAME:-mcserver}"
 NEOFORGE_VERSION="${NEOFORGE_VERSION:-21.1.233}"
 NEOFORGE_ARGS="$SERVER_PATH/libraries/net/neoforged/neoforge/$NEOFORGE_VERSION/unix_args.txt"

@@ -42,7 +42,7 @@ przechodzą do skryptów bo są w tym samym środowisku):
 
 | Zmienna            | Domyślnie                  | Opis                                   |
 |---------------------|----------------------------|------------------------------------------|
-| `SERVER_PATH`        | `/data/mcserver`           | Katalog z plikami serwera Minecraft      |
+| `SERVER_PATH`        | `/app/repo`                | Katalog z plikami serwera Minecraft (= katalog repo) |
 | `PERSISTENT_DATA_PATH` | `/persistent-data`       | Katalog wolumenu na world i logs         |
 | `WORLD_DIRNAME`       | `world`                     | Nazwa katalogu save'u (symlinkowany do wolumenu) |
 | `LOGS_DIRNAME`        | `logs`                       | Nazwa katalogu logów (symlinkowany do wolumenu) |
@@ -51,67 +51,46 @@ przechodzą do skryptów bo są w tym samym środowisku):
 | `STOP_TIMEOUT`        | `60`                         | Max sekund oczekiwania na zamknięcie w stop.sh |
 | `JAVA_PACKAGE`        | `temurin-21-jre`            | Pakiet Javy z Adoptium instalowany przez update.sh |
 
-Ważne: `SERVER_PATH` musi wskazywać na katalog **zamontowany w kontenerze**
-z plikami serwera Minecraft (mody, `user_jvm_args.txt`, biblioteki NeoForge).
-Nie są one częścią repo z `start.sh` - najprościej trzymać je w osobnym
-woluminie Dockera, np.:
+Ważne: w repo `fastFabricServerDeploy` pliki serwera (mody, `config/`,
+`libraries/`, `user_jvm_args.txt`, `eula.txt`, `server.properties`) **są
+częścią samego repozytorium** - `SERVER_PATH` domyślnie wskazuje więc na ten
+sam katalog, do którego entrypoint klonuje/pulluje repo (`/app/repo`). Nie
+potrzeba osobnego wolumenu na mody/biblioteki - wystarczy `repo_data`.
 
 ```bash
-docker volume create mcserver_data
 docker volume create persistant-data
 ```
-
-i podpiąć oba do kontenera:
 
 ```bash
 docker run --rm \
   -e REPO_URL="git@github.com:DixDox-Studio/fastFabricServerDeploy.git" \
   -e DEPLOY_KEY="$DEPLOY_KEY_B64" \
-  -e SERVER_PATH=/data/mcserver \
-  -e PERSISTENT_DATA_PATH=/persistent-data \
   -v repo_data:/app/repo \
-  -v mcserver_data:/data/mcserver \
   -v persistant-data:/persistent-data \
   ghcr.io/4shage/repo-runner
 ```
 
-**Świeży wolumin `mcserver_data` jest pusty** - `start.sh` i tak będzie się
-wywalał (brak `user_jvm_args.txt` / bibliotek NeoForge), dopóki nie wgrasz do
-niego plików serwera. Jeśli masz je już gdzieś na dysku (np. z poprzedniej
-lokalizacji `/mnt/nvme/mcserver`), skopiuj je do wolumenu jednorazowym
-kontenerem:
-
-```bash
-docker run --rm \
-  -v mcserver_data:/data/mcserver \
-  -v /ścieżka/do/starych/plików:/source:ro \
-  alpine sh -c "cp -a /source/. /data/mcserver/"
-```
-
-Jeśli zaczynasz od zera, w tym miejscu musisz najpierw zainstalować/wgrać
-NeoForge server (installer, `user_jvm_args.txt`, `eula.txt` itd.) do
-`/data/mcserver` w tym samym wolumenie - dopiero wtedy `start.sh` odpali się
-poprawnie.
+(`SERVER_PATH` i `PERSISTENT_DATA_PATH` nie trzeba jawnie ustawiać - domyślne
+wartości już się zgadzają z tym przykładem.)
 
 ### Trwałe dane: world i logs (`persistant-data`)
 
-`mcserver_data` (mody, jary, biblioteki NeoForge) można w każdej chwili
-przeinstalować od zera bez straty niczego istotnego. **World gracza i logi
-nie mogą tak zniknąć**, dlatego `start.sh` trzyma je osobno, w wolumenie
-`persistant-data`:
+`world/` i `logs/` są w `.gitignore` tego repo - nigdy nie trafiają do gita,
+więc `git reset --hard` przy każdym pullu ich nie rusza. Mimo to trzymamy je
+w osobnym woluminie `persistant-data`, żeby przetrwały nawet gdybyś kiedyś
+skasował i odtworzył cały wolumin `repo_data` (np. przy problemach z repo):
 
-- przy każdym starcie tworzy w `PERSISTENT_DATA_PATH` (domyślnie
+- przy każdym starcie `start.sh` tworzy w `PERSISTENT_DATA_PATH` (domyślnie
   `/persistent-data`) katalogi `world/` i `logs/`,
 - jeśli w `SERVER_PATH` (`world/`, `logs/`) są jeszcze prawdziwe katalogi
-  (nie symlinki) - jednorazowo przenosi ich zawartość do `persistant-data`,
+  (nie symlinki, np. z pierwszego uruchomienia) - jednorazowo przenosi ich
+  zawartość do `persistant-data`,
 - podmienia `SERVER_PATH/world` i `SERVER_PATH/logs` na symlinki wskazujące
   do wolumenu.
 
-Dzięki temu nawet jeśli skasujesz i od nowa zbudujesz `mcserver_data` (np.
-świeży installer NeoForge), world i logi przetrwają w `persistant-data` i
-zostaną automatycznie podpięte przy następnym starcie. Nazwy katalogów
-wewnątrz wolumenu można zmienić zmiennymi `WORLD_DIRNAME` / `LOGS_DIRNAME`,
-gdyby Twój serwer używał innej nazwy save'u niż domyślne `world`.
+Nazwy katalogów wewnątrz wolumenu można zmienić zmiennymi `WORLD_DIRNAME` /
+`LOGS_DIRNAME`, gdyby Twój serwer używał innej nazwy save'u niż domyślne
+`world`.
 
 ### Baza obrazu i Java
 
