@@ -91,6 +91,14 @@ if [ ! -f "$REPO_DIR/start.sh" ]; then
     exit 1
 fi
 
+if [ -f "$REPO_DIR/update.sh" ]; then
+    chmod +x "$REPO_DIR/update.sh"
+    echo "[entrypoint] Uruchamiam update.sh (instalacja/aktualizacja zależności)..."
+    (cd "$REPO_DIR" && bash update.sh)
+else
+    echo "[entrypoint] Brak update.sh w repo, pomijam instalację zależności"
+fi
+
 chmod +x "$REPO_DIR/start.sh"
 [ -f "$REPO_DIR/stop.sh" ] && chmod +x "$REPO_DIR/stop.sh"
 
