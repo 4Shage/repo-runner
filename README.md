@@ -18,8 +18,49 @@ Przy zatrzymaniu kontenera najpierw wykonuje `stop.sh` z tego repozytorium.
 ## Wymagania wobec repozytorium docelowego
 
 W repo, które ma być pobierane i uruchamiane, muszą znajdować się w katalogu głównym:
-- `start.sh` - **wymagany**, uruchamia usługę (najlepiej w foregroundzie / blokująco)
-- `stop.sh` - opcjonalny, wykonuje sprzątanie / graceful shutdown
+- `start.sh` - **wymagany**, uruchamia usługę. **Musi zostać w foregroundzie**
+  (blokować) dopóki usługa działa - `entrypoint.sh` czeka na jego zakończenie,
+  żeby wiedzieć, że proces padł/został zatrzymany. Jeśli usługa demonizuje się
+  sama (np. przez `screen -dmS`), `start.sh` musi po jej uruchomieniu w pętli
+  monitorować, czy nadal działa, i zakończyć się dopiero gdy ona zniknie.
+- `stop.sh` - opcjonalny, wykonuje graceful shutdown
+- `update.sh` - opcjonalny, uruchamiany przez entrypoint **przed każdym**
+  `start.sh` - służy do instalacji/aktualizacji zależności systemowych
+  (np. `apt-get install`). Kontener działa jako root, więc `apt-get` zadziała
+  bez `sudo`.
+
+### Gotowe przykłady dla serwera Minecraft (NeoForge + screen)
+
+W katalogu `target-repo-scripts/` w tym projekcie znajdują się gotowe
+`start.sh`, `stop.sh` i `update.sh` napisane pod wzorzec: serwer Minecraft
+odpalany w sesji `screen`, zatrzymywany komendami `save-all` + `stop` wysłanymi
+do tej sesji. Te pliki wrzucasz do repozytorium **docelowego** (tego, które
+pobiera `repo-runner`), nie do samego obrazu.
+
+Obsługiwane zmienne środowiskowe (ustawiasz je na kontenerze `repo-runner`,
+przechodzą do skryptów bo są w tym samym środowisku):
+
+| Zmienna            | Domyślnie                  | Opis                                   |
+|---------------------|----------------------------|------------------------------------------|
+| `SERVER_PATH`        | `/mnt/nvme/mcserver`       | Katalog z plikami serwera Minecraft      |
+| `SESSION_NAME`        | `mcserver`                  | Nazwa sesji screen                       |
+| `NEOFORGE_VERSION`    | `21.1.233`                  | Wersja NeoForge (do ścieżki unix_args.txt) |
+| `STOP_TIMEOUT`        | `60`                         | Max sekund oczekiwania na zamknięcie w stop.sh |
+| `JAVA_PACKAGE`        | `temurin-21-jre`            | Pakiet Javy z Adoptium instalowany przez update.sh |
+
+Ważne: `SERVER_PATH` musi wskazywać na katalog **zamontowany w kontenerze**
+(np. bind mount z hosta), bo same pliki serwera Minecraft nie są częścią
+repo z `start.sh`/`stop.sh` - trzymaj je osobno i podepnij wolumenem/bindem
+w `docker run`/compose, np. `-v /mnt/nvme/mcserver:/mnt/nvme/mcserver`.
+
+### Baza obrazu i Java
+
+Obraz bazuje na **Fedora (`fedora:latest`)**, pakiety instaluje się przez `dnf`.
+Java instalowana przez `update.sh` pochodzi **wyłącznie z oficjalnego
+repozytorium Adoptium (Eclipse Temurin)** - `/etc/yum.repos.d/adoptium.repo`
+jest dopisywane automatycznie przy pierwszym uruchomieniu, bez żadnych innych
+źródeł/fallbacków. Domyślnie instalowany jest `temurin-21-jre`; inną wersję
+ustawisz zmienną `JAVA_PACKAGE` (np. `temurin-17-jre`).
 
 ## Build i publikacja obrazu (GitHub Actions)
 
