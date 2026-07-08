@@ -1,16 +1,43 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SERVER_PATH="${SERVER_PATH:-/mnt/nvme/mcserver}"
+SERVER_PATH="${SERVER_PATH:-/data/mcserver}"
 SESSION_NAME="${SESSION_NAME:-mcserver}"
 NEOFORGE_VERSION="${NEOFORGE_VERSION:-21.1.233}"
 NEOFORGE_ARGS="$SERVER_PATH/libraries/net/neoforged/neoforge/$NEOFORGE_VERSION/unix_args.txt"
+
+# Trwały wolumin na dane, które NIE mogą zniknąć przy reinstalacji/aktualizacji
+# reszty SERVER_PATH: world (save gracza) i logs.
+PERSISTENT_DATA_PATH="${PERSISTENT_DATA_PATH:-/persistent-data}"
+WORLD_DIRNAME="${WORLD_DIRNAME:-world}"
+LOGS_DIRNAME="${LOGS_DIRNAME:-logs}"
 
 # Sprawdź, czy folder istnieje
 if [ ! -d "$SERVER_PATH" ]; then
     echo "BŁĄD: Katalog $SERVER_PATH nie istnieje!"
     exit 1
 fi
+
+link_persistent_dir() {
+    local name="$1"
+    local persistent_target="$PERSISTENT_DATA_PATH/$name"
+    local link_path="$SERVER_PATH/$name"
+
+    mkdir -p "$persistent_target"
+
+    # Jeśli w SERVER_PATH jest już prawdziwy katalog (nie symlink) - to pewnie
+    # pierwsze uruchomienie z lokalnymi danymi; przenieś je jednorazowo do wolumenu.
+    if [ -d "$link_path" ] && [ ! -L "$link_path" ]; then
+        echo "Przenoszę istniejący $name/ do wolumenu persistant-data..."
+        cp -a "$link_path/." "$persistent_target/" 2>/dev/null || true
+        rm -rf "$link_path"
+    fi
+
+    ln -sfn "$persistent_target" "$link_path"
+}
+
+link_persistent_dir "$WORLD_DIRNAME"
+link_persistent_dir "$LOGS_DIRNAME"
 
 # Sprawdź, czy pliki args istnieją
 if [ ! -f "$SERVER_PATH/user_jvm_args.txt" ]; then

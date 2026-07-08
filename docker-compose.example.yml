@@ -8,12 +8,24 @@ services:
       REPO_URL: git@github.com:TWOJ_USER/prywatne-repo.git
       REPO_BRANCH: main
       DEPLOY_KEY: ${DEPLOY_KEY_BASE64}
+      SERVER_PATH: /data/mcserver          # musi się zgadzać z prawą stroną wolumenu niżej
+      PERSISTENT_DATA_PATH: /persistent-data  # musi się zgadzać z prawą stroną wolumenu niżej
     volumes:
       - repo_data:/app/repo
+      # pliki serwera Minecraft (mody, unix_args.txt, biblioteki itd.) NIE są
+      # częścią repo z start.sh - trzymane są w osobnym woluminie Dockera
+      - mcserver_data:/data/mcserver
+      # world i logs to jedyne dane, które NIE mogą zniknąć przy reinstalacji/
+      # aktualizacji reszty mcserver_data - trzymane osobno, na stałe
+      - persistant-data:/persistent-data
     # jeśli wolisz przekazać klucz jako plik zamiast zmiennej env:
     # volumes:
     #   - repo_data:/app/repo
+    #   - mcserver_data:/data/mcserver
+    #   - persistant-data:/persistent-data
     #   - ./deploy_key:/run/secrets/deploy_key:ro
 
 volumes:
   repo_data:
+  mcserver_data:
+  persistant-data:
